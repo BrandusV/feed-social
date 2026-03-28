@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CatFeed</title>
+
+    <style>
+        /* =====================================================
+           RESET E BASE
+           ===================================================== */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background: #0d1117;
+            color: #e6edf3;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            min-height: 100vh;
+        }
+
+        /* =====================================================
+           BARRA DE TOPO — fixa, sempre visível ao rolar
+           ===================================================== */
+        .topbar {
+            position: sticky;       /* cola no topo ao rolar */
+            top: 0;
+            z-index: 100;
+            background: rgba(13, 17, 23, 0.92);
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid #21262d;
+            padding: 0 16px;
+        }
+
+        .topbar-inner {
+            max-width: 600px;
+            margin: 0 auto;
+            padding: 14px 0 0;
+        }
+
+        .topbar-titulo {
+            font-size: 1.25rem;
+            font-weight: 700;
+            color: #e6edf3;
+            margin-bottom: 14px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        /* =====================================================
+           FORMULÁRIO DE POSTAGEM
+           ===================================================== */
+        .form-post {
+            display: flex;
+            gap: 12px;
+            padding-bottom: 14px;
+            border-bottom: 1px solid #21262d;
+        }
+
+        /* Avatar do autor no formulário */
+        .form-avatar {
+            width: 42px;
+            height: 42px;
+            border-radius: 50%;
+            object-fit: cover;
+            flex-shrink: 0;
+            border: 2px solid #30363d;
+        }
+
+        .form-corpo {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        /* Textarea de postagem */
+        .form-textarea {
+            width: 100%;
+            background: transparent;
+            border: none;
+            outline: none;
+            color: #e6edf3;
+            font-size: 1.05rem;
+            resize: none;
+            line-height: 1.5;
+            min-height: 60px;
+            font-family: inherit;
+        }
+
+        .form-textarea::placeholder { color: #8b949e; }
+
+        /* Rodapé do formulário: separador + botão */
+        .form-footer {
+            display: flex;
+            justify-content: flex-end;
+            align-items: center;
+            border-top: 1px solid #21262d;
+            padding-top: 10px;
+            gap: 10px;
+        }
+
+        /* Contador de caracteres */
+        #char-count {
+            font-size: 0.8rem;
+            color: #8b949e;
+        }
+
+        #char-count.aviso { color: #f0883e; }
+        #char-count.limite { color: #f85149; }
+
+        /* Botão Postar */
+        .btn-postar {
+            padding: 9px 20px;
+            border-radius: 20px;
+            border: none;
+            background: #1f6feb;
+            color: #fff;
+            font-size: 0.92rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: background 0.2s, transform 0.1s;
+        }
+
+        .btn-postar:hover   { background: #388bfd; }
+        .btn-postar:active  { transform: scale(0.97); }
+        .btn-postar:disabled {
+            background: #0d419d;
+            cursor: not-allowed;
+            opacity: 0.7;
+        }
+
+        /* =====================================================
+           CONTEÚDO PRINCIPAL — lista de posts
+           ===================================================== */
+        .feed-container {
+            max-width: 600px;
+            margin: 0 auto;
+        }
+
+        /* =====================================================
+           SPINNER DE CARREGAMENTO (durante o fetch da foto)
+           ===================================================== */
+        #loading-post {
+            display: none;
+            text-align: center;
+            padding: 24px;
+            color: #8b949e;
+            font-size: 0.88rem;
+            border-bottom: 1px solid #21262d;
+        }
+
+        .spinner {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 2px solid #30363d;
+            border-top-color: #1f6feb;
+            border-radius: 50%;
+            animation: girar 0.6s linear infinite;
+            margin-right: 8px;
+            vertical-align: middle;
+        }
+
+        @keyframes girar { to { transform: rotate(360deg); } }
+
+        /* =====================================================
+           LISTA DE POSTS
+           ===================================================== */
+        #lista-posts {
+            list-style: none;
+        }
+
+        /* =====================================================
+           CARD DE POST
+           ===================================================== */
+        .post {
+            display: flex;
+            gap: 12px;
+            padding: 16px;
+            border-bottom: 1px solid #21262d;
+            transition: background 0.15s;
+            animation: surgir 0.25s ease;
+        }
+
+        @keyframes surgir {
+            from { opacity: 0; transform: translateY(-10px); }
+            to   { opacity: 1; transform: translateY(0); }
+        }
+
+        .post:hover { background: #161b22; }
+
+        /* Avatar do post */
+        .post-avatar {
+            width: 46px;
+            height: 46px;
+            border-radius: 50%;
+            object-fit: cover;
+            flex-shrink: 0;
+        }
+
+        /* Corpo do post */
+        .post-corpo {
+            flex: 1;
+            overflow: hidden;
+        }
+
+        /* Cabeçalho: nome + data */
+        .post-cabecalho {
+            display: flex;
+            align-items: baseline;
+            gap: 8px;
+            margin-bottom: 4px;
+            flex-wrap: wrap;
+        }
+
+        .post-nome {
+            font-weight: 700;
+            color: #e6edf3;
+            font-size: 0.95rem;
+        }
+
+        .post-usuario {
+            color: #8b949e;
+            font-size: 0.85rem;
+        }
+
+        .post-data {
+            color: #8b949e;
+            font-size: 0.8rem;
+            margin-left: auto;
+        }
+
+        /* Texto da postagem */
+        .post-texto {
+            color: #c9d1d9;
+            font-size: 0.95rem;
+            line-height: 1.55;
+            margin-bottom: 12px;
+            word-break: break-word;
+        }
+
+        /* Imagem do gatinho — proporção fixa, ocupa 100% da largura */
+        .post-imagem {
+            width: 100%;
+            max-height: 320px;
+            object-fit: cover;
+            border-radius: 12px;
+            margin-bottom: 12px;
+            border: 1px solid #21262d;
+            display: block;
+            background: #161b22; /* placeholder enquanto carrega */
+        }
+
+        /* Rodapé do post: ações */
+        .post-acoes {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        /* Botão de curtir */
+        .btn-curtir {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            background: transparent;
+            border: none;
+            color: #8b949e;
+            font-size: 0.85rem;
+            cursor: pointer;
+            padding: 6px 10px;
+            border-radius: 20px;
+            transition: background 0.2s, color 0.2s;
+        }
+
+        .btn-curtir:hover {
+            background: rgba(248, 81, 73, 0.1);
+            color: #f85149;
+        }
+
+        /* Estado curtido */
+        .btn-curtir.curtido {
+            color: #f85149;
+        }
+
+        .btn-curtir.curtido:hover {
+            background: rgba(248, 81, 73, 0.15);
+        }
+
+        .btn-curtir .icone-coracao {
+            font-size: 1rem;
+            transition: transform 0.15s;
+        }
+
+        .btn-curtir:active .icone-coracao {
+            transform: scale(1.35);
+        }
+
+        /* Mensagem de feed vazio */
+        #msg-vazio {
+            text-align: center;
+            padding: 60px 20px;
+            color: #8b949e;
+            font-size: 0.95rem;
+        }
+
+        #msg-vazio .emoji { font-size: 2.5rem; display: block; margin-bottom: 12px; }
+    </style>
+</head>
+
+<body>
+
+    <!-- =====================================================
+         TOPO FIXO: título + formulário de postagem
+         A propriedade CSS "position: sticky; top: 0" mantém
+         este bloco visível mesmo ao rolar a página.
+         ===================================================== -->
+    <header class="topbar">
+        <div class="topbar-inner">
+
+            <p class="topbar-titulo">&#128049; CatFeed</p>
+
+            <!-- Formulário de postagem
+                 O avatar ao lado esquerdo é do autor (definido no JS).
+                 A textarea recebe o texto do post.
+                 O botão Postar dispara a função async criarPost(). -->
+            <form class="form-post" id="form-post">
+
+                <!-- Avatar do usuário logado — src preenchido pelo JS -->
+                <img
+                    id="form-avatar"
+                    class="form-avatar"
+                    src=""
+                    alt="Seu avatar"
+                />
+
+                <div class="form-corpo">
+                    <textarea
+                        id="textarea-post"
+                        class="form-textarea"
+                        placeholder="O que está acontecendo?"
+                        maxlength="280"
+                        rows="2"
+                    ></textarea>
+
+                    <div class="form-footer">
+                        <!-- Contador de caracteres restantes (atualizado via JS) -->
+                        <span id="char-count">280</span>
+                        <button type="submit" class="btn-postar" id="btn-postar">
+                            Postar
+                        </button>
+                    </div>
+                </div>
+
+            </form>
+        </div>
+    </header>
+
+    <!-- =====================================================
+         ÁREA DO FEED
+         ===================================================== -->
+    <main class="feed-container">
+
+        <!-- Spinner exibido enquanto busca a imagem na API -->
+        <div id="loading-post">
+            <span class="spinner"></span> Buscando foto do gatinho...
+        </div>
+
+        <!-- Mensagem inicial quando não há posts -->
+        <div id="msg-vazio">
+            <span class="emoji">&#128049;</span>
+            Nenhuma postagem ainda. Escreva algo acima!
+        </div>
+
+        <!-- Lista de posts — preenchida dinamicamente pelo JS -->
+        <ul id="lista-posts"></ul>
+
+    </main>
+
+    <script src="index.js"></script>
+</body>
+
+</html>
